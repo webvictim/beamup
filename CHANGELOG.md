@@ -6,6 +6,19 @@ Each version links to its full commit range. Upgrading is just replacing the
 `beamup` binary: it deploys the matching agent to the beam itself. Entries
 call out when more than that is needed.
 
+## [v0.2.5] — 2026-12-10
+
+### Fixed
+
+- **`--remote-path ~/...` now lands in the beam's home directory.** Without
+  quotes, your shell expands `~` before beamup sees it, so `--remote-path
+  ~/git/core` arrived as `/Users/you/git/core`. The sync then failed with
+  `expected HelloAck, got: None` and a `cannot create watch directory ...
+  Permission denied` error in the agent log. beamup now treats a remote path
+  under your local home directory as a path under the beam's home
+  (`/home/beams/git/core`) and logs the rewrite. Quoting the `~`, or giving a
+  relative path such as `git/core`, already worked and still does.
+
 ## [v0.2.4] — 2026-11-20
 
 ### Fixed
@@ -230,6 +243,7 @@ direct IP needed. It deploys a small agent to the beam, embedded in the
 
 - Only aarch64 beams are supported. Fixed in v0.1.2.
 
+[v0.2.5]: https://github.com/webvictim/beamup/compare/v0.2.4...v0.2.5
 [v0.2.4]: https://github.com/webvictim/beamup/compare/v0.2.3...v0.2.4
 [v0.2.3]: https://github.com/webvictim/beamup/compare/v0.2.2...v0.2.3
 [v0.2.2]: https://github.com/webvictim/beamup/compare/v0.2.1...v0.2.2

@@ -41,12 +41,33 @@ pub fn expand_local(path: &Path) -> Result<PathBuf> {
 /// expand to it, and a relative path is taken to be under it. Without this the
 /// agent would resolve a relative path against whatever its working directory
 /// happens to be.
+///
+/// An unquoted `--remote-path ~/git` is expanded by the local shell before
+/// beamup sees it, arriving as e.g. `/Users/gus/git`. The beam has no such
+/// home, so a path under the local home directory is mapped onto the beam's.
 pub fn expand_remote(path: &str) -> Result<String> {
+    let local_home = UserDirs::new().map(|d| d.home_dir().to_path_buf());
+    let expanded = expand_remote_with_home(path, local_home.as_deref().and_then(Path::to_str))?;
+    if expanded != path && path.starts_with('/') {
+        tracing::info!(
+            "--remote-path {path} is under the local home directory (shell-expanded `~`?); using {expanded} on the beam"
+        );
+    }
+    Ok(expanded)
+}
+
+fn expand_remote_with_home(path: &str, local_home: Option<&str>) -> Result<String> {
     if let Some(rest) = tilde_rest(path)? {
         return Ok(join_beam_home(rest));
     }
 
     if path.starts_with('/') {
+        let local_home = local_home.map(|h| h.trim_end_matches('/')).filter(|h| !h.is_empty() && *h != BEAM_HOME);
+        if let Some(rest) = local_home.and_then(|h| path.strip_prefix(h)) {
+            if rest.is_empty() || rest.starts_with('/') {
+                return Ok(join_beam_home(rest));
+            }
+        }
         return Ok(path.to_string());
     }
 
@@ -103,6 +124,19 @@ mod tests {
     fn remote_absolute_is_untouched() {
         assert_eq!(expand_remote("/home/beams/sync").unwrap(), "/home/beams/sync");
         assert_eq!(expand_remote("/tmp/x").unwrap(), "/tmp/x");
+    }
+
+    #[test]
+    fn remote_under_local_home_maps_to_beam_home() {
+        let home = Some("/Users/gus");
+        assert_eq!(expand_remote_with_home("/Users/gus/git/", home).unwrap(), "/home/beams/git/");
+        assert_eq!(expand_remote_with_home("/Users/gus/git/core", home).unwrap(), "/home/beams/git/core");
+        assert_eq!(expand_remote_with_home("/Users/gus", home).unwrap(), "/home/beams");
+        // Only on a path-component boundary.
+        assert_eq!(expand_remote_with_home("/Users/gusx/git", home).unwrap(), "/Users/gusx/git");
+        assert_eq!(expand_remote_with_home("/tmp/x", home).unwrap(), "/tmp/x");
+        // A local home that is the beam's own is left alone.
+        assert_eq!(expand_remote_with_home("/home/beams/git", Some("/home/beams")).unwrap(), "/home/beams/git");
     }
 
     #[test]
